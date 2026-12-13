@@ -1,0 +1,330 @@
+/* Colours (--card, --accent, ...) come from app/globals.css. */
+
+.page {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 28px 16px 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Cards */
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.loading {
+  padding: 32px 20px;
+  text-align: center;
+  color: var(--muted);
+}
+
+/* Header + week navigation */
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 20px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin-bottom: 2px;
+}
+
+.title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.weekNav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.navButton,
+.todayButton {
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    transform 0.1s ease,
+    opacity 0.15s ease;
+}
+
+.navButton {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  font-size: 1.3rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  padding-bottom: 2px;
+}
+
+.todayButton {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.navButton:hover:not(:disabled),
+.todayButton:hover:not(:disabled) {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.navButton:active:not(:disabled),
+.todayButton:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.navButton:disabled,
+.todayButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.navButton:focus-visible,
+.todayButton:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+/* Day list */
+
+.days {
+  list-style: none;
+  animation: fadeIn 0.22s ease;
+}
+
+.day {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border-soft);
+  transition: background-color 0.15s ease;
+}
+
+.day:last-child {
+  border-bottom: 0;
+}
+
+.day:hover {
+  background: var(--hover);
+}
+
+.today,
+.today:hover {
+  background: var(--accent-soft);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+.dayLabel {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  cursor: pointer;
+}
+
+.future .dayLabel {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.dayName {
+  font-weight: 700;
+  min-width: 2.4em;
+}
+
+.dayDate {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.todayBadge {
+  align-self: center;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--accent);
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.amountField {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.currency {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.input {
+  width: 8.5rem;
+  padding: 10px 12px 10px 26px;
+  font: inherit;
+  font-size: 16px; /* 16px stops iOS from zooming in on focus */
+  text-align: right;
+  color: var(--text);
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.input::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.input:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--ring);
+  background: var(--card);
+}
+
+.filled {
+  font-weight: 600;
+}
+
+/* View-only amounts (your stats page) */
+.amountText {
+  padding: 10px 0;
+  font-weight: 700;
+}
+
+.amountEmpty {
+  padding: 10px 0;
+  color: var(--muted);
+  opacity: 0.7;
+}
+
+.input:disabled {
+  background: transparent;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+
+.total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.total strong {
+  font-size: 1.5rem;
+  font-weight: 800;
+}
+
+.note {
+  text-align: center;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .days {
+    animation: none;
+  }
+  .page * {
+    transition: none !important;
+  }
+}
+
+/* Small phones */
+@media (max-width: 420px) {
+  .page {
+    padding: 16px 10px 32px;
+    gap: 12px;
+  }
+
+  .header {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 16px 16px 14px;
+  }
+
+  .weekNav {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .todayButton {
+    flex: 1;
+  }
+
+  .day {
+    padding: 10px 16px;
+  }
+
+  .input {
+    width: 7.5rem;
+  }
+
+  .total {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
