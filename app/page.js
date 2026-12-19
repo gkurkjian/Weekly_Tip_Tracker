@@ -3,11 +3,11 @@ import MineTipView from "./components/MineTipView";
 
 // Manager's tip entry screen. proxy.js only lets people in with MANAGER_PASSWORD.
 // Shows the week and its total only; stats live on /me.
-// TipSheet (old manager/server grid) is still in app/components but not shown.
 export default function Home() {
   return (
     <main>
       <MineTipView
+        role="manager"
         title="Tip entry"
         maxWeeksBack={4}
         toolbar={

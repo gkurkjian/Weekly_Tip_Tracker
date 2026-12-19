@@ -11,14 +11,7 @@ import {
   weekDays,
 } from "../lib/dates";
 import { AMOUNT_PATTERN, formatMoney, parseAmount } from "../lib/money";
-import {
-  DEFAULT_SERVER_ID,
-  getServerSnapshot,
-  getServerTips,
-  getSnapshot,
-  setTip,
-  subscribe,
-} from "../lib/myTipsStore";
+import { DEFAULT_SERVER_ID, useTips } from "../lib/myTipsStore";
 import { summarizeWeek } from "../lib/weekSummary";
 import styles from "./MineTipView.module.css";
 
@@ -29,7 +22,11 @@ const getServerTodayKey = () => null;
 
 const monthDay = (date) => date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
+// Shown in the small line under the card while a tip is being saved.
+const SAVE_TEXT = { saving: "Saving…" };
+
 // One server's week of tips, day by day.
+// - role:         "manager" (/) or "me" (/me): whose password lets this page load the tips.
 // - serverId:     whose tips to show/edit ("me" for now; later any server's id).
 // - title:        small heading above the week, e.g. "Tip entry" or a server's name.
 // - toolbar:      optional element shown above the card (e.g. the Lock button).
@@ -38,29 +35,38 @@ const monthDay = (date) => date.toLocaleDateString("en-US", { month: "short", da
 // - note:         small line under the card.
 // - below:        optional ({ tips, monday, todayKey, goBackWeeks }) => extra content under the week.
 export default function MineTipView({
+  role,
   serverId = DEFAULT_SERVER_ID,
   title = "My tip log",
   toolbar,
   readOnly = false,
   maxWeeksBack = Infinity,
-  note = "Saved in this browser only · Blank = day off",
+  note = "Saved online · Blank = day off",
   below,
 }) {
   const todayKey = useSyncExternalStore(noopSubscribe, getTodayKey, getServerTodayKey);
-  const allTips = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const { status, tips, message, saveStatus, setTip, saveNow, retry } = useTips(role);
   const [weekOffset, setWeekOffset] = useState(0); // 0 = this week, -1 = last week...
   const inputRefs = useRef([]);
 
-  if (!todayKey || !allTips) {
+  if (!todayKey || status !== "ready") {
     return (
       <div className={styles.page}>
         {toolbar}
-        <div className={`${styles.card} ${styles.loading}`}>Loading tips…</div>
+        {status === "error" ? (
+          <div className={`${styles.card} ${styles.loading}`} role="alert">
+            <p>{message}</p>
+            <button type="button" className={`${styles.todayButton} ${styles.retry}`} onClick={retry}>
+              Try again
+            </button>
+          </div>
+        ) : (
+          <div className={`${styles.card} ${styles.loading}`}>Loading tips…</div>
+        )}
       </div>
     );
   }
 
-  const tips = getServerTips(allTips, serverId);
   const monday = addWeeks(startOfWeek(fromKey(todayKey)), weekOffset);
   const weekKey = toKey(monday);
   const days = weekDays(monday);
@@ -73,16 +79,19 @@ export default function MineTipView({
 
   function handleChange(dayKey, raw) {
     const value = raw.trim();
-    if (AMOUNT_PATTERN.test(value)) setTip(serverId, dayKey, value);
+    if (AMOUNT_PATTERN.test(value)) setTip(dayKey, value);
   }
 
   // Tidy the amount when leaving the field: "12.5" -> "12.50", "." -> blank.
+  // Then save straight away instead of waiting for the typing pause.
   function handleBlur(dayKey) {
     const value = tips[dayKey];
-    if (value === undefined) return;
-    const n = parseAmount(value);
-    if (n === null) setTip(serverId, dayKey, "");
-    else if (value !== n.toFixed(2)) setTip(serverId, dayKey, n.toFixed(2));
+    if (value !== undefined) {
+      const n = parseAmount(value);
+      if (n === null) setTip(dayKey, "");
+      else if (value !== n.toFixed(2)) setTip(dayKey, n.toFixed(2));
+    }
+    saveNow();
   }
 
   // Enter moves on to the next day you can fill in.
@@ -205,7 +214,17 @@ export default function MineTipView({
 
       {below?.({ tips, monday, todayKey, goBackWeeks })}
 
-      {note && <p className={styles.note}>{note}</p>}
+      {!readOnly && saveStatus === "error" ? (
+        <p className={`${styles.note} ${styles.noteAlert}`} role="alert">
+          Not saved yet: {message}
+        </p>
+      ) : (
+        (note || SAVE_TEXT[saveStatus]) && (
+          <p className={styles.note} aria-live="polite">
+            {(!readOnly && SAVE_TEXT[saveStatus]) || note}
+          </p>
+        )
+      )}
     </div>
   );
 }

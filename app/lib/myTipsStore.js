@@ -1,118 +1,178 @@
-// Tips saved in this browser (localStorage) until a database is added.
+// Tips for the screens, saved in the Neon database through tipActions.js.
 //
-// Shape, one entry per server so a multi-server view can share this store:
-//   { me: { "2026-12-07": "142.50", ... }, s2: { ... } }
-// A missing day means that server didn't work.
+// useTips(role) gives a component { status, tips, message, saveStatus, setTip, saveNow, retry }:
+//   status:     "loading" | "ready" | "error" (message says why)
+//   tips:       { "2026-12-07": "142.50", ... }; a missing day means a day off
+//   saveStatus: "idle" | "saving" | "saved" | "error" (manager screen only)
+//   setTip(day, value): shows the change right away and saves it shortly after ("" clears the day)
+//   saveNow():  saves anything still waiting (called when leaving a field)
+//   retry():    loads the tips again after status "error" (the Try again button)
 //
-// Components read it with useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
-// and pick their server with getServerTips(allTips, serverId).
+// Before the database, tips were kept in this browser (localStorage). The first
+// time the manager screen opens with a database, those tips are copied into it
+// once. The browser copy is left in place as a backup.
 
-import { AMOUNT_PATTERN } from "./money";
+import { useSyncExternalStore } from "react";
+import { parseAmount } from "./money";
+import { copyBrowserTips, loadTips, saveTip } from "./tipActions";
 
-const STORAGE_KEY = "weeklyTips.tips.v2";
-const OLD_STORAGE_KEY = "weeklyTips.myTips.v1"; // v1 was { "2026-12-07": "142.50" } for one person
 export const DEFAULT_SERVER_ID = "me";
 
-const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
-const EMPTY = Object.freeze({});
+const SAVE_DELAY_MS = 600; // wait for a short pause in typing before saving
+const RETRY_DELAY_MS = 5000;
 
-let tips = null; // in-memory copy; null = not loaded yet
-const listeners = new Set();
+const BROWSER_KEY = "weeklyTips.tips.v2"; // { me: { "2026-12-07": "142.50" } }
+const OLD_BROWSER_KEY = "weeklyTips.myTips.v1"; // { "2026-12-07": "142.50" }
+const COPIED_KEY = "weeklyTips.copiedToDatabase"; // which database the browser tips went to
 
-// Keep only well-formed { "YYYY-MM-DD": "12.50" } entries.
-function cleanDays(raw) {
-  const days = {};
-  if (raw && typeof raw === "object") {
-    for (const [day, value] of Object.entries(raw)) {
-      if (DATE_KEY.test(day) && typeof value === "string" && value !== "" && AMOUNT_PATTERN.test(value)) {
-        days[day] = value;
-      }
-    }
-  }
-  return days;
-}
+const CONNECTION_LOST = {
+  ok: false,
+  reason: "error",
+  message: "Couldn't reach the app. Check the internet connection.",
+};
+const SERVER_STATE = Object.freeze({ status: "loading", tips: {}, message: "", saveStatus: "idle" });
 
-function readJson(key) {
+// The proxy sends people with an expired password back to the login page.
+const goToLogin = () => window.location.reload();
+
+function readBrowserTips() {
   try {
-    return JSON.parse(localStorage.getItem(key));
+    const saved = JSON.parse(localStorage.getItem(BROWSER_KEY) ?? "null");
+    const old = JSON.parse(localStorage.getItem(OLD_BROWSER_KEY) ?? "null");
+    return { ...(old ?? {}), ...(saved?.[DEFAULT_SERVER_ID] ?? {}) };
   } catch {
-    return null;
+    return {};
   }
 }
 
-function save(next) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    return true;
-  } catch {
-    // Storage full or blocked (e.g. private mode): keep working in memory.
-    return false;
+function createStore(role) {
+  let state = { status: "loading", tips: {}, message: "", saveStatus: "idle" };
+  let started = false;
+  const listeners = new Set();
+  const pending = new Map(); // day -> value not saved yet
+  let timer = null;
+  let flushing = false;
+
+  function update(patch) {
+    state = { ...state, ...patch };
+    listeners.forEach((listener) => listener());
   }
-}
 
-function load() {
-  if (tips !== null) return tips;
+  function start() {
+    window.addEventListener("beforeunload", (e) => {
+      if (pending.size > 0 || flushing) e.preventDefault(); // "Leave site? Changes may not be saved."
+    });
+    load();
+  }
 
-  const saved = readJson(STORAGE_KEY);
-  if (saved && typeof saved === "object") {
-    tips = {};
-    for (const [serverId, days] of Object.entries(saved)) {
-      tips[serverId] = cleanDays(days);
+  async function load() {
+    const result = await loadTips(role).catch(() => CONNECTION_LOST);
+    if (!result.ok) {
+      if (result.reason === "locked") return goToLogin();
+      return update({ status: "error", message: result.message });
     }
-    return tips;
+    update({ status: "ready", tips: result.tips });
+    if (role === "manager") copyOldBrowserTips(result.dbTag);
   }
 
-  // First run after the v2 change: move the old single-person tips under "me".
-  const old = readJson(OLD_STORAGE_KEY);
-  tips = old ? { [DEFAULT_SERVER_ID]: cleanDays(old) } : {};
-  if (old && save(tips)) {
+  async function copyOldBrowserTips(dbTag) {
     try {
-      localStorage.removeItem(OLD_STORAGE_KEY);
+      if (localStorage.getItem(COPIED_KEY) === dbTag) return;
+    } catch {
+      return; // browser storage blocked: nothing to copy
+    }
+    const days = readBrowserTips();
+    if (Object.keys(days).length === 0) return;
+
+    const result = await copyBrowserTips(days).catch(() => null);
+    if (!result?.ok) return; // tried again next time the screen opens
+    try {
+      localStorage.setItem(COPIED_KEY, dbTag);
     } catch {
       // ignore
     }
-  }
-  return tips;
-}
 
-export function subscribe(listener) {
-  listeners.add(listener);
-  // Keep other open tabs in sync.
-  const onStorage = (e) => {
-    if (e.key === STORAGE_KEY) {
-      tips = null;
-      listener();
+    // Show copied days that the screen doesn't have yet (the database kept its own where both had one).
+    const added = {};
+    for (const [day, value] of Object.entries(days)) {
+      const n = parseAmount(value);
+      if (n !== null && !(day in state.tips) && !pending.has(day)) added[day] = n.toFixed(2);
     }
+    if (Object.keys(added).length > 0) update({ tips: { ...added, ...state.tips } });
+  }
+
+  async function flush() {
+    clearTimeout(timer);
+    timer = null;
+    if (flushing || pending.size === 0) return;
+
+    flushing = true;
+    update({ saveStatus: "saving" });
+    let problem = null;
+    while (pending.size > 0) {
+      const [day, value] = pending.entries().next().value;
+      pending.delete(day);
+      const result = await saveTip(day, value).catch(() => CONNECTION_LOST);
+      if (result.ok) continue;
+      if (result.reason === "locked") {
+        flushing = false;
+        return goToLogin();
+      }
+      problem = result;
+      if (result.reason === "refused") continue; // can't ever be saved: drop it
+      if (!pending.has(day)) pending.set(day, value); // keep it for the retry
+      break;
+    }
+    flushing = false;
+
+    if (pending.size > 0) {
+      update({ saveStatus: "error", message: problem.message });
+      timer = setTimeout(flush, RETRY_DELAY_MS);
+    } else if (problem) {
+      update({ saveStatus: "error", message: problem.message });
+    } else {
+      update({ saveStatus: "saved", message: "" });
+    }
+  }
+
+  return {
+    subscribe(listener) {
+      listeners.add(listener);
+      if (!started) {
+        started = true;
+        start();
+      }
+      return () => listeners.delete(listener);
+    },
+    getSnapshot: () => state,
+    setTip(day, value) {
+      const tips = { ...state.tips };
+      if (value === "") delete tips[day];
+      else tips[day] = value;
+      update({ tips });
+
+      pending.set(day, value);
+      clearTimeout(timer);
+      timer = setTimeout(flush, SAVE_DELAY_MS);
+    },
+    saveNow: flush,
+    retry() {
+      if (state.status !== "error") return;
+      update({ status: "loading", message: "" });
+      load();
+    },
   };
-  window.addEventListener("storage", onStorage);
-  return () => {
-    listeners.delete(listener);
-    window.removeEventListener("storage", onStorage);
-  };
 }
 
-export function getSnapshot() {
-  return load();
+const stores = new Map(); // one per role ("manager" or "me")
+
+function getStore(role) {
+  if (!stores.has(role)) stores.set(role, createStore(role));
+  return stores.get(role);
 }
 
-// Nothing is saved on the server, so the server render shows a loading state.
-export function getServerSnapshot() {
-  return null;
-}
-
-// One server's days: { "2026-12-07": "142.50", ... }.
-export function getServerTips(allTips, serverId) {
-  return allTips?.[serverId] ?? EMPTY;
-}
-
-// Pass "" to clear a day.
-export function setTip(serverId, dayKey, value) {
-  const current = load();
-  const days = { ...(current[serverId] ?? {}) };
-  if (value === "") delete days[dayKey];
-  else days[dayKey] = value;
-
-  tips = { ...current, [serverId]: days };
-  save(tips);
-  listeners.forEach((listener) => listener());
+export function useTips(role) {
+  const store = getStore(role);
+  const state = useSyncExternalStore(store.subscribe, store.getSnapshot, () => SERVER_STATE);
+  return { ...state, setTip: store.setTip, saveNow: store.saveNow, retry: store.retry };
 }

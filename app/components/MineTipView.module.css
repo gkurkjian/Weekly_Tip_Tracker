@@ -28,6 +28,11 @@
   color: var(--muted);
 }
 
+.retry {
+  margin-top: 14px;
+  color: var(--text);
+}
+
 /* Header + week navigation */
 
 .header {
@@ -271,6 +276,11 @@
   text-align: center;
   font-size: 0.82rem;
   color: var(--muted);
+}
+
+.noteAlert {
+  color: var(--text);
+  font-weight: 600;
 }
 
 @keyframes fadeIn {

@@ -9,6 +9,7 @@ import PeriodStats from "./PeriodStats";
 export default function MyStatsView({ toolbar }) {
   return (
     <MineTipView
+      role="me"
       title="My tips"
       toolbar={toolbar}
       readOnly

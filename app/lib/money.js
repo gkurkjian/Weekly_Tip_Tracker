@@ -11,14 +11,6 @@ export function parseAmount(value) {
   return Number.isFinite(n) ? n : null;
 }
 
-export function sumRow(row) {
-  return row.reduce((total, value) => total + (parseAmount(value) ?? 0), 0);
-}
-
-export function daysWorked(row) {
-  return row.filter((value) => parseAmount(value) !== null).length;
-}
-
 const currency = new Intl.NumberFormat("en-US", {
   style: "currency",
   currency: "USD",

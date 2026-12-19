@@ -9,9 +9,9 @@ export default function ManagerLoginPage() {
     <main>
       <LoginForm
         role="manager"
-        eyebrow="Weekly Tips"
+        eyebrow="George's Weekly Tips"
         title="Manager sign in"
-        hint="Enter the manager password once. This PC will remember it for a year."
+        //hint="Enter the manager password once. This PC will remember it for a year."
       />
     </main>
   );
