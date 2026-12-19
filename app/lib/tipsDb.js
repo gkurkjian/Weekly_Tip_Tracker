@@ -6,19 +6,9 @@
 // Days come back as { "2026-12-07": "142.50", ... }, the same shape the screens use.
 
 import { createHash } from "node:crypto";
-import { neon } from "@neondatabase/serverless";
+import { db, isDbConfigured } from "./db";
 
-let sql = null;
-
-export function isDbConfigured() {
-  return Boolean(process.env.DATABASE_URL);
-}
-
-function db() {
-  if (!isDbConfigured()) throw new Error("DATABASE_URL is not set");
-  sql ??= neon(process.env.DATABASE_URL);
-  return sql;
-}
+export { isDbConfigured };
 
 // A short, non-secret name for the database the app points at (from its host
 // name), so the browser knows whether its old tips were already copied there.

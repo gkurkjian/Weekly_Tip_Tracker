@@ -4,9 +4,11 @@
 // Two roles, each with its own password from .env.local:
 //   manager -> MANAGER_PASSWORD, opens the tip entry screen (/)
 //   me      -> MY_PASSWORD,      opens your stats (/me)
-// After a correct password the browser gets an httpOnly cookie holding a
-// signature of (role + password). Changing a password in .env.local
-// therefore logs that role out everywhere.
+// After a correct password the browser gets an httpOnly cookie holding
+// "<login time>.<signature of role + password + login time>". The server
+// refuses it once it is older than the role's maxAge (so /me really locks
+// after 30 minutes, even if someone copied the cookie), and changing a
+// password or SESSION_SECRET logs that role out everywhere.
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
@@ -56,10 +58,22 @@ export function passwordMatches(role, input) {
   return isConfigured(role) && safeEqual(String(input), passwordFor(role));
 }
 
-export function sessionToken(role) {
-  return createHmac("sha256", secret()).update(`${role}:${passwordFor(role)}`).digest("hex");
+const CLOCK_SLACK_MS = 60 * 1000;
+
+export function sessionToken(role, issuedAt = Date.now()) {
+  const signature = createHmac("sha256", secret())
+    .update(`${role}:${passwordFor(role)}:${issuedAt}`)
+    .digest("hex");
+  return `${issuedAt}.${signature}`;
 }
 
 export function isValidSession(role, cookieValue) {
-  return Boolean(cookieValue) && isConfigured(role) && safeEqual(cookieValue, sessionToken(role));
+  if (!cookieValue || !isConfigured(role)) return false;
+  const parts = String(cookieValue).split(".");
+  const issuedAt = Number(parts[0]);
+  if (parts.length !== 2 || !Number.isSafeInteger(issuedAt)) return false;
+
+  const age = Date.now() - issuedAt;
+  if (age < -CLOCK_SLACK_MS || age > ROLES[role].maxAge * 1000) return false;
+  return safeEqual(String(cookieValue), sessionToken(role, issuedAt));
 }

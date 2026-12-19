@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { WINDOW_MINUTES, clearFailures, isLockedOut, recordFailure } from "./loginGuard";
 import { ROLES, isConfigured, isRole, passwordMatches, sessionToken } from "./session";
 
 const WRONG_PASSWORD_DELAY_MS = 1000; // slows down guessing
@@ -16,10 +17,17 @@ export async function login(role, prevState, formData) {
     };
   }
 
+  if (await isLockedOut(role)) {
+    return { error: `Too many wrong passwords. Wait ${WINDOW_MINUTES} minutes, then try again.` };
+  }
+
   if (!passwordMatches(role, formData.get("password") ?? "")) {
+    await recordFailure(role);
     await new Promise((resolve) => setTimeout(resolve, WRONG_PASSWORD_DELAY_MS));
     return { error: "Wrong password. Try again." };
   }
+
+  await clearFailures(role);
 
   const cookieStore = await cookies();
   cookieStore.set(ROLES[role].cookie, sessionToken(role), {
